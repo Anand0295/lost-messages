@@ -619,6 +619,11 @@ export function mountJarStage(
   typingBox.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
+      e.stopPropagation();
+      if (pendingHoldId) {
+        releasePendingHold();
+        return;
+      }
       if (revivedId) {
         releaseRevivedToFall();
         return;
@@ -659,17 +664,19 @@ export function mountJarStage(
   attrNameInput.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       e.preventDefault();
+      e.stopPropagation();
       attrWrap.classList.add('hidden');
       typingBox.focus();
     } else if (e.key === 'Enter') {
       e.preventDefault();
+      e.stopPropagation();
       submitWithAttr();
     }
   });
 
   // Global key handler for revived state, anonymous Enter submit & UI hiding
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.target === attrNameInput) return;
+    if (e.target === attrNameInput || e.target === typingBox) return;
     if (e.key === 'Enter' && !attrWrap.classList.contains('hidden')) {
       e.preventDefault();
       submitWithAttr();
