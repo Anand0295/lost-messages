@@ -333,6 +333,7 @@ export function mountJarStage(
     if (!revivedId) {
       revivedDateEl.classList.add('hidden');
       typingBox.classList.remove('reviving');
+      typingBox.style.minHeight = '';
       typingBox.contentEditable = 'true';
       typingBox.textContent = '';
     }
@@ -405,7 +406,6 @@ export function mountJarStage(
 
       const jitterY = isRain ? -Math.min(180, height * 0.25) - Math.random() * 60 : 0;
       const body = Matter.Bodies.circle(c.x, c.y + jitterY, c.radius, {
-        isStatic: holdStatic,
         restitution: 0.25,
         friction: 0.7,
         frictionStatic: 0.9,
@@ -413,7 +413,9 @@ export function mountJarStage(
         slop: 0.02,
         angle: holdStatic ? 0 : (Math.random() - 0.5) * 0.25,
       });
-      if (!holdStatic) {
+      if (holdStatic) {
+        Matter.Body.setStatic(body, true);
+      } else {
         Matter.Body.setVelocity(body, {
           x: (Math.random() - 0.5) * 1.4,
           y: 1.5 + Math.random() * 1.5,
@@ -444,6 +446,7 @@ export function mountJarStage(
         b: maxY + 38,
       };
       typingBox.classList.add('reviving');
+      typingBox.style.minHeight = `${Math.max(48, Math.ceil(maxY - minY + 42))}px`;
       typingBox.contentEditable = 'false';
       typingBox.textContent = '';
       revivedDateEl.textContent = formatRevivedDate(msg.senderName, msg.createdAt);
