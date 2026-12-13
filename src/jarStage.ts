@@ -110,6 +110,7 @@ export function mountJarStage(
 ): () => void {
   const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
   const attrKey = `textjar.attr.${jar.slug}`;
+  const draftKey = `lost_messages.draft.${jar.slug}`;
 
   root.innerHTML = `
     <section class="jar-stage" id="jar-stage">
@@ -142,7 +143,7 @@ export function mountJarStage(
             <input id="jar-attribution-anon-toggle" type="checkbox" />
             <span>anonymous</span>
           </label>
-          <span class="jar-attr-hint">${isTouch ? '↵ to send' : '↵ to send · esc to edit'}</span>
+          <button type="button" class="jar-share-inline" id="jar-attr-send">send ↵</button>
         </div>
       </div>
 
@@ -164,7 +165,15 @@ export function mountJarStage(
   const attrWrap = root.querySelector('#jar-attribution')!;
   const attrNameInput = root.querySelector('#jar-attribution-name') as HTMLInputElement;
   const attrAnonToggle = root.querySelector('#jar-attribution-anon-toggle') as HTMLInputElement;
+  const attrSendBtn = root.querySelector('#jar-attr-send') as HTMLButtonElement;
   const hintEl = root.querySelector('#jar-hint')!;
+
+  try {
+    const savedDraft = localStorage.getItem(draftKey);
+    if (savedDraft) typingBox.textContent = savedDraft;
+  } catch {
+    // ignore storage read error
+  }
 
   titleEl.textContent = jar.title;
   if (jar.description) descEl.textContent = jar.description;
@@ -470,6 +479,11 @@ export function mountJarStage(
       const { message } = await api.postMessage(jar.slug, bodyText, senderName);
       shatterMessage(message, bodyText, false);
       typingBox.textContent = '';
+      try {
+        localStorage.removeItem(draftKey);
+      } catch {
+        // ignore storage remove error
+      }
       attrWrap.classList.add('hidden');
       typingBox.focus();
     } catch (err) {
@@ -488,6 +502,15 @@ export function mountJarStage(
     if (!revivedId) revivedDateEl.classList.add('hidden');
     if (typingBox.innerText.length > 1500) {
       typingBox.innerText = typingBox.innerText.slice(0, 1500);
+    }
+    if (!revivedId) {
+      try {
+        const draft = typingBox.innerText;
+        if (draft.trim()) localStorage.setItem(draftKey, draft);
+        else localStorage.removeItem(draftKey);
+      } catch {
+        // ignore storage write error
+      }
     }
   });
 
@@ -522,6 +545,15 @@ export function mountJarStage(
     }
   });
 
+  const submitWithAttr = () => {
+    const anon = attrAnonToggle.checked || !attrNameInput.value.trim();
+    const name = anon ? 'Anonymous' : attrNameInput.value.trim().slice(0, 50);
+    localStorage.setItem(attrKey, JSON.stringify({ name, anon }));
+    void sendTypedMessage(name);
+  };
+
+  attrSendBtn.addEventListener('click', submitWithAttr);
+
   attrNameInput.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       e.preventDefault();
@@ -529,16 +561,18 @@ export function mountJarStage(
       typingBox.focus();
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      const anon = attrAnonToggle.checked || !attrNameInput.value.trim();
-      const name = anon ? 'Anonymous' : attrNameInput.value.trim().slice(0, 50);
-      localStorage.setItem(attrKey, JSON.stringify({ name, anon }));
-      void sendTypedMessage(name);
+      submitWithAttr();
     }
   });
 
-  // Global key handler for revived state & UI hiding
+  // Global key handler for revived state, anonymous Enter submit & UI hiding
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.target === attrNameInput) return;
+    if (e.key === 'Enter' && !attrWrap.classList.contains('hidden')) {
+      e.preventDefault();
+      submitWithAttr();
+      return;
+    }
     if (e.key === 'Enter' && revivedId && document.activeElement !== typingBox) {
       e.preventDefault();
       releaseRevivedToFall();

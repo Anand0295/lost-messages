@@ -5,8 +5,30 @@ function closeExistingModals(): void {
   document.querySelectorAll('.modal-backdrop').forEach((el) => el.remove());
 }
 
+function isOwnerMode(): boolean {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('owner') === '1' || params.get('demo') === '1') {
+      localStorage.setItem('lost_messages.owner_mode', '1');
+      return true;
+    }
+    if (params.get('owner') === '0' || params.get('demo') === '0') {
+      localStorage.removeItem('lost_messages.owner_mode');
+      return false;
+    }
+    if (localStorage.getItem('lost_messages.owner_mode') === '1') {
+      return true;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  const host = window.location.hostname;
+  return host === 'localhost' || host === '127.0.0.1';
+}
+
 export function openLoginModal(onAuthed: (user: User) => void): void {
   closeExistingModals();
+  const showDemo = isOwnerMode();
 
   const backdrop = document.createElement('div');
   backdrop.className = 'modal-backdrop';
@@ -28,7 +50,7 @@ export function openLoginModal(onAuthed: (user: User) => void): void {
           <input id="auth-password" type="password" required minlength="8" placeholder="At least 8 characters" />
         </div>
         <div class="btn-row">
-          <button type="button" class="btn ghost-link" id="btn-demo-fill">Use Demo Account</button>
+          ${showDemo ? '<button type="button" class="btn ghost-link" id="btn-demo-fill">Use Demo Account</button>' : ''}
           <button type="button" class="btn" id="btn-register">Register</button>
           <button type="submit" class="btn primary">Log in</button>
         </div>
@@ -47,7 +69,7 @@ export function openLoginModal(onAuthed: (user: User) => void): void {
   const errEl = backdrop.querySelector('#auth-error')!;
   const form = backdrop.querySelector('#auth-form') as HTMLFormElement;
   const regBtn = backdrop.querySelector('#btn-register') as HTMLButtonElement;
-  const demoBtn = backdrop.querySelector('#btn-demo-fill') as HTMLButtonElement;
+  const demoBtn = backdrop.querySelector('#btn-demo-fill') as HTMLButtonElement | null;
 
   const submitAuth = async (mode: 'login' | 'register') => {
     errEl.classList.add('hidden');
@@ -71,7 +93,7 @@ export function openLoginModal(onAuthed: (user: User) => void): void {
   regBtn.addEventListener('click', () => {
     void submitAuth('register');
   });
-  demoBtn.addEventListener('click', () => {
+  demoBtn?.addEventListener('click', () => {
     emailEl.value = 'demo@textjar.local';
     passEl.value = 'textjar-demo-123';
   });
