@@ -168,9 +168,9 @@ export function mountJarStage(
   const attrSendBtn = root.querySelector('#jar-attr-send') as HTMLButtonElement;
   const hintEl = root.querySelector('#jar-hint')!;
 
+  let savedDraftPending = '';
   try {
-    const savedDraft = localStorage.getItem(draftKey);
-    if (savedDraft) typingBox.textContent = savedDraft;
+    savedDraftPending = localStorage.getItem(draftKey) || '';
   } catch {
     // ignore storage read error
   }
@@ -286,11 +286,15 @@ export function mountJarStage(
     spawnStarburst(sparkles, width * 0.5, height * 0.78, 10);
   });
 
+  const HOLD_BEFORE_FALL_MS = 2000;
   const letterBodies: Matter.Body[] = [];
   const letterMeta = new Map<number, LetterMeta>();
   let revivedId: string | null = null;
   let pendingHoldId: string | null = null;
   let pendingHoldTimer: number | null = null;
+  let pendingHoldDone: (() => void) | null = null;
+  let heldCardBounds: { l: number; r: number; t: number; b: number } | null = null;
+  let queuedInitialMsgs: JarMessage[] = [];
   let activeTweens: TweenEntry[] = [];
   let tweenStartedAt = 0;
   let tweenMode: 'revive' | 'return' | null = null;
@@ -300,8 +304,8 @@ export function mountJarStage(
     countEl.textContent = String(letterBodies.length);
     if (pendingHoldId) {
       hintEl.textContent = isTouch
-        ? 'holding for 3s before falling…'
-        : 'holding for 3s before falling · ↵ to drop now';
+        ? 'holding 2s before falling…'
+        : 'holding 2s before falling · ↵ to drop now';
     } else if (revivedId) {
       hintEl.textContent = isTouch
         ? 'Double-tap to break it apart.'
@@ -322,13 +326,15 @@ export function mountJarStage(
     }
     if (!pendingHoldId) return;
     const id = pendingHoldId;
+    const onDone = pendingHoldDone;
     pendingHoldId = null;
-
+    pendingHoldDone = null;
+    heldCardBounds = null;
     if (!revivedId) {
+      revivedDateEl.classList.add('hidden');
       typingBox.classList.remove('reviving');
       typingBox.contentEditable = 'true';
       typingBox.textContent = '';
-      typingBox.focus();
     }
 
     for (const body of letterBodies) {
@@ -344,13 +350,28 @@ export function mountJarStage(
       }
     }
     updateCountAndHint();
+    if (onDone && !destroyed) {
+      onDone();
+    } else if (!revivedId) {
+      if (savedDraftPending && !typingBox.textContent) {
+        typingBox.textContent = savedDraftPending;
+        savedDraftPending = '';
+      }
+      typingBox.focus();
+    }
   };
 
-  const shatterMessage = (msg: JarMessage, textOverride?: string, hydrateRain = false) => {
+  const shatterMessage = (
+    msg: JarMessage,
+    textOverride?: string,
+    mode: 'rain' | 'hold-typed' | 'hold-read' = 'hold-typed',
+    onHoldDone?: () => void
+  ) => {
     const bodyText = textOverride ?? msg.body;
     const wasReviving = typingBox.classList.contains('reviving');
+    const isRain = mode === 'rain';
 
-    if (hydrateRain) {
+    if (isRain || mode === 'hold-read') {
       typingBox.classList.add('reviving');
       typingBox.contentEditable = 'false';
       typingBox.textContent = bodyText;
@@ -358,7 +379,7 @@ export function mountJarStage(
 
     const chars = measureCharacters(typingBox);
 
-    if (hydrateRain) {
+    if (isRain) {
       typingBox.textContent = '';
       if (!wasReviving) {
         typingBox.classList.remove('reviving');
@@ -366,13 +387,23 @@ export function mountJarStage(
       }
     }
 
-    const holdStatic = !hydrateRain;
+    const holdStatic = !isRain;
     if (holdStatic && pendingHoldId) {
       releasePendingHold();
     }
 
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+
     for (const c of chars) {
-      const jitterY = hydrateRain ? -Math.min(180, height * 0.25) - Math.random() * 60 : 0;
+      if (c.x < minX) minX = c.x;
+      if (c.x > maxX) maxX = c.x;
+      if (c.y < minY) minY = c.y;
+      if (c.y > maxY) maxY = c.y;
+
+      const jitterY = isRain ? -Math.min(180, height * 0.25) - Math.random() * 60 : 0;
       const body = Matter.Bodies.circle(c.x, c.y + jitterY, c.radius, {
         isStatic: holdStatic,
         restitution: 0.25,
@@ -405,12 +436,21 @@ export function mountJarStage(
 
     if (holdStatic && chars.length > 0) {
       pendingHoldId = msg.id;
+      pendingHoldDone = onHoldDone ?? null;
+      heldCardBounds = {
+        l: minX - 32,
+        r: maxX + 32,
+        t: minY - 26,
+        b: maxY + 38,
+      };
       typingBox.classList.add('reviving');
       typingBox.contentEditable = 'false';
       typingBox.textContent = '';
+      revivedDateEl.textContent = formatRevivedDate(msg.senderName, msg.createdAt);
+      revivedDateEl.classList.remove('hidden');
       pendingHoldTimer = window.setTimeout(() => {
         if (!destroyed) releasePendingHold();
-      }, 3000);
+      }, HOLD_BEFORE_FALL_MS);
     }
 
     updateCountAndHint();
@@ -469,7 +509,15 @@ export function mountJarStage(
   };
 
   const reviveByStringId = (stringId: string) => {
-    if (pendingHoldId) releasePendingHold();
+    if (pendingHoldId) {
+      pendingHoldDone = null;
+      releasePendingHold();
+    }
+    if (queuedInitialMsgs.length > 0) {
+      for (const m of queuedInitialMsgs.splice(0)) {
+        shatterMessage(m, undefined, 'rain');
+      }
+    }
     if (revivedId === stringId) {
       releaseRevivedToFall();
       return;
@@ -539,7 +587,7 @@ export function mountJarStage(
         // ignore storage remove error
       }
       attrWrap.classList.add('hidden');
-      shatterMessage(message, bodyText, false);
+      shatterMessage(message, bodyText, 'hold-typed');
     } catch (err) {
       opts.onToast((err as Error).message, true);
     }
@@ -629,7 +677,22 @@ export function mountJarStage(
     }
     if (e.key === 'Enter' && pendingHoldId) {
       e.preventDefault();
-      releasePendingHold();
+      // If user skips queued intro messages manually, rain remaining ones cleanly
+      if (queuedInitialMsgs.length > 0 && pendingHoldDone) {
+        const rest = queuedInitialMsgs.splice(0);
+        pendingHoldDone = null;
+        releasePendingHold();
+        for (const m of rest) {
+          shatterMessage(m, undefined, 'rain');
+        }
+        if (savedDraftPending && !typingBox.textContent) {
+          typingBox.textContent = savedDraftPending;
+          savedDraftPending = '';
+        }
+        typingBox.focus();
+      } else {
+        releasePendingHold();
+      }
       return;
     }
     if (e.key === 'Enter' && revivedId && document.activeElement !== typingBox) {
@@ -677,24 +740,42 @@ export function mountJarStage(
     }
   });
 
-  // Hydrate initial messages sequentially from center
+  // Hydrate initial messages: rain any older overflow into pile, then hold latest messages 2s each to read
   let destroyed = false;
   let hydrateTimer: number | null = null;
   if (initialMessages.length > 0) {
-    const intervalMs = initialMessages.length > 30 ? 40 : 90;
-    let msgIdx = 0;
-    hydrateTimer = window.setInterval(() => {
-      if (destroyed || msgIdx >= initialMessages.length) {
-        if (hydrateTimer !== null) window.clearInterval(hydrateTimer);
+    const splitAt = Math.max(0, initialMessages.length - 4);
+    const rainFirst = initialMessages.slice(0, splitAt);
+    queuedInitialMsgs = initialMessages.slice(splitAt);
+
+    for (const m of rainFirst) {
+      shatterMessage(m, undefined, 'rain');
+    }
+
+    const showNextInitial = () => {
+      if (destroyed || revivedId) return;
+      const nextMsg = queuedInitialMsgs.shift();
+      if (!nextMsg) {
+        if (savedDraftPending && !typingBox.textContent) {
+          typingBox.textContent = savedDraftPending;
+          savedDraftPending = '';
+        }
+        typingBox.focus();
+        updateCountAndHint();
         return;
       }
-      shatterMessage(initialMessages[msgIdx++], undefined, true);
-    }, intervalMs);
-  } else {
-    updateCountAndHint();
-  }
+      shatterMessage(nextMsg, undefined, 'hold-read', showNextInitial);
+    };
 
-  typingBox.focus();
+    showNextInitial();
+  } else {
+    if (savedDraftPending) {
+      typingBox.textContent = savedDraftPending;
+      savedDraftPending = '';
+    }
+    updateCountAndHint();
+    typingBox.focus();
+  }
 
   let lastTs = performance.now();
   let rafId = 0;
@@ -752,16 +833,27 @@ export function mountJarStage(
       ctx.restore();
     }
 
-    // Subtle storybook wax seal & inked corner flourishes around a revived note
-    if (revivedId) {
-      const boxRect = typingBox.getBoundingClientRect();
-      if (boxRect.width > 40) {
-        const padX = 24;
-        const padY = 18;
-        const l = boxRect.left - padX;
-        const r = boxRect.right + padX;
-        const t = boxRect.top - padY;
-        const b = boxRect.bottom + padY + 26;
+    // Subtle storybook wax seal & inked note card around revived or 2s-held message
+    if (revivedId || heldCardBounds) {
+      let l = 0;
+      let r = 0;
+      let t = 0;
+      let b = 0;
+      if (heldCardBounds) {
+        l = heldCardBounds.l;
+        r = heldCardBounds.r;
+        t = heldCardBounds.t;
+        b = heldCardBounds.b;
+      } else {
+        const boxRect = typingBox.getBoundingClientRect();
+        if (boxRect.width > 40) {
+          l = boxRect.left - 24;
+          r = boxRect.right + 24;
+          t = boxRect.top - 18;
+          b = boxRect.bottom + 18 + 26;
+        }
+      }
+      if (r - l > 40) {
         ctx.save();
         ctx.fillStyle = 'rgba(255, 251, 242, 0.42)';
         ctx.strokeStyle = 'rgba(97, 82, 60, 0.16)';
