@@ -289,6 +289,8 @@ export function mountJarStage(
   const letterBodies: Matter.Body[] = [];
   const letterMeta = new Map<number, LetterMeta>();
   let revivedId: string | null = null;
+  let pendingHoldId: string | null = null;
+  let pendingHoldTimer: number | null = null;
   let activeTweens: TweenEntry[] = [];
   let tweenStartedAt = 0;
   let tweenMode: 'revive' | 'return' | null = null;
@@ -296,7 +298,11 @@ export function mountJarStage(
 
   const updateCountAndHint = () => {
     countEl.textContent = String(letterBodies.length);
-    if (revivedId) {
+    if (pendingHoldId) {
+      hintEl.textContent = isTouch
+        ? 'holding for 3s before falling…'
+        : 'holding for 3s before falling · ↵ to drop now';
+    } else if (revivedId) {
       hintEl.textContent = isTouch
         ? 'Double-tap to break it apart.'
         : 'Enter to let it fall · Esc to put it back.';
@@ -307,6 +313,37 @@ export function mountJarStage(
     } else {
       hintEl.textContent = '';
     }
+  };
+
+  const releasePendingHold = () => {
+    if (pendingHoldTimer !== null) {
+      window.clearTimeout(pendingHoldTimer);
+      pendingHoldTimer = null;
+    }
+    if (!pendingHoldId) return;
+    const id = pendingHoldId;
+    pendingHoldId = null;
+
+    if (!revivedId) {
+      typingBox.classList.remove('reviving');
+      typingBox.contentEditable = 'true';
+      typingBox.textContent = '';
+      typingBox.focus();
+    }
+
+    for (const body of letterBodies) {
+      const meta = letterMeta.get(body.id);
+      if (meta?.stringId === id) {
+        Matter.Body.setStatic(body, false);
+        Matter.Sleeping.set(body, false);
+        Matter.Body.setVelocity(body, {
+          x: (Math.random() - 0.5) * 1.4,
+          y: -0.4 + Math.random() * 1.2,
+        });
+        Matter.Body.setAngularVelocity(body, (Math.random() - 0.5) * 0.05);
+      }
+    }
+    updateCountAndHint();
   };
 
   const shatterMessage = (msg: JarMessage, textOverride?: string, hydrateRain = false) => {
@@ -329,21 +366,29 @@ export function mountJarStage(
       }
     }
 
+    const holdStatic = !hydrateRain;
+    if (holdStatic && pendingHoldId) {
+      releasePendingHold();
+    }
+
     for (const c of chars) {
       const jitterY = hydrateRain ? -Math.min(180, height * 0.25) - Math.random() * 60 : 0;
       const body = Matter.Bodies.circle(c.x, c.y + jitterY, c.radius, {
+        isStatic: holdStatic,
         restitution: 0.25,
         friction: 0.7,
         frictionStatic: 0.9,
         density: 0.002,
         slop: 0.02,
-        angle: (Math.random() - 0.5) * 0.25,
+        angle: holdStatic ? 0 : (Math.random() - 0.5) * 0.25,
       });
-      Matter.Body.setVelocity(body, {
-        x: (Math.random() - 0.5) * 1.4,
-        y: hydrateRain ? 1.5 + Math.random() * 1.5 : -0.6 + Math.random() * 1.2,
-      });
-      Matter.Body.setAngularVelocity(body, (Math.random() - 0.5) * 0.05);
+      if (!holdStatic) {
+        Matter.Body.setVelocity(body, {
+          x: (Math.random() - 0.5) * 1.4,
+          y: 1.5 + Math.random() * 1.5,
+        });
+        Matter.Body.setAngularVelocity(body, (Math.random() - 0.5) * 0.05);
+      }
 
       letterBodies.push(body);
       letterMeta.set(body.id, {
@@ -356,6 +401,16 @@ export function mountJarStage(
         lineRow: c.lineRow,
       });
       Matter.World.add(engine.world, body);
+    }
+
+    if (holdStatic && chars.length > 0) {
+      pendingHoldId = msg.id;
+      typingBox.classList.add('reviving');
+      typingBox.contentEditable = 'false';
+      typingBox.textContent = '';
+      pendingHoldTimer = window.setTimeout(() => {
+        if (!destroyed) releasePendingHold();
+      }, 3000);
     }
 
     updateCountAndHint();
@@ -414,6 +469,7 @@ export function mountJarStage(
   };
 
   const reviveByStringId = (stringId: string) => {
+    if (pendingHoldId) releasePendingHold();
     if (revivedId === stringId) {
       releaseRevivedToFall();
       return;
@@ -477,15 +533,13 @@ export function mountJarStage(
     if (!bodyText) return;
     try {
       const { message } = await api.postMessage(jar.slug, bodyText, senderName);
-      shatterMessage(message, bodyText, false);
-      typingBox.textContent = '';
       try {
         localStorage.removeItem(draftKey);
       } catch {
         // ignore storage remove error
       }
       attrWrap.classList.add('hidden');
-      typingBox.focus();
+      shatterMessage(message, bodyText, false);
     } catch (err) {
       opts.onToast((err as Error).message, true);
     }
@@ -571,6 +625,11 @@ export function mountJarStage(
     if (e.key === 'Enter' && !attrWrap.classList.contains('hidden')) {
       e.preventDefault();
       submitWithAttr();
+      return;
+    }
+    if (e.key === 'Enter' && pendingHoldId) {
+      e.preventDefault();
+      releasePendingHold();
       return;
     }
     if (e.key === 'Enter' && revivedId && document.activeElement !== typingBox) {
@@ -742,6 +801,7 @@ export function mountJarStage(
     destroyed = true;
     cancelAnimationFrame(rafId);
     if (hydrateTimer !== null) window.clearInterval(hydrateTimer);
+    if (pendingHoldTimer !== null) window.clearTimeout(pendingHoldTimer);
     window.removeEventListener('resize', syncSize);
     window.removeEventListener('keydown', onKeyDown);
     window.visualViewport?.removeEventListener('resize', onViewportResize);
