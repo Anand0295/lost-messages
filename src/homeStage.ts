@@ -2,6 +2,7 @@ import Matter from 'matter-js';
 import { api, type Jar, type User } from './api';
 import { drawPaperBackground } from './paperTexture';
 import { getSeaCreatureImages, type SeaCreatureImages } from './seaCreatures';
+import { nauticalAudio } from './nauticalAudio';
 import { getBottleImages, HERO_BOTTLE_DATA_URL } from './sprites';
 import {
   createAmbientMotes,
@@ -81,6 +82,7 @@ export function mountHomeStage(
   root.innerHTML = `
     <section class="home-stage">
       <canvas id="home-canvas" aria-hidden="true"></canvas>
+      <button id="sound-toggle" class="sound-corner-btn" type="button" title="Toggle whimsical nautical waltz"></button>
       <button id="myjar-button" class="myjar-corner-link" type="button"></button>
       <div class="home-hero">
         <svg class="hero-arc-title" viewBox="0 0 320 76" aria-label="lost messages" role="img">
@@ -102,9 +104,21 @@ export function mountHomeStage(
   const canvas = root.querySelector('#home-canvas') as HTMLCanvasElement;
   const ctx = canvas.getContext('2d')!;
   const myJarBtn = root.querySelector('#myjar-button') as HTMLButtonElement;
+  const soundBtn = root.querySelector('#sound-toggle') as HTMLButtonElement;
   const logoWrap = root.querySelector('#home-logo-wrap')!;
   const logoImg = root.querySelector('#home-logo-jar') as HTMLImageElement;
   const makeJarBtn = root.querySelector('#make-jar-button') as HTMLButtonElement;
+
+  const syncSoundBtn = (playing: boolean) => {
+    const muted = nauticalAudio.isMutedByPref();
+    soundBtn.textContent = muted ? '♪ muted' : playing ? '♪ sea waltz' : '♪ play music';
+    soundBtn.classList.toggle('is-muted', muted);
+  };
+  syncSoundBtn(nauticalAudio.getActive());
+  const unsubAudio = nauticalAudio.onChange(syncSoundBtn);
+  soundBtn.addEventListener('click', () => {
+    void nauticalAudio.toggle();
+  });
 
   const updateCornerLabel = () => {
     myJarBtn.textContent = opts.getUser() ? 'My Bottles' : 'Login';
@@ -309,6 +323,7 @@ export function mountHomeStage(
       for (const hit of hits) {
         const meta = metaMap.get(hit.id);
         if (meta?.jar) {
+          nauticalAudio.playBottleClink();
           opts.onNavigateJar(meta.jar.slug);
           return;
         }
@@ -331,6 +346,7 @@ export function mountHomeStage(
             reactedId = c.id;
             reactedUntil = now + 900;
             spawnStarburst(sparkles, c.x, c.y, 7);
+            nauticalAudio.playCreaturePop();
           }
           break;
         }
@@ -709,6 +725,7 @@ export function mountHomeStage(
   return () => {
     destroyed = true;
     cancelAnimationFrame(rafId);
+    unsubAudio();
     if (spawnTimer !== null) window.clearInterval(spawnTimer);
     window.removeEventListener('resize', syncSize);
     Matter.World.clear(engine.world, false);

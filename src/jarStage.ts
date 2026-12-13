@@ -1,5 +1,6 @@
 import Matter from 'matter-js';
 import { api, type Jar, type JarMessage } from './api';
+import { nauticalAudio } from './nauticalAudio';
 import { drawPaperBackground } from './paperTexture';
 import { getSeaCreatureImages, type SeaCreatureImages } from './seaCreatures';
 import {
@@ -121,6 +122,7 @@ export function mountJarStage(
           <a href="/" class="jar-header-back" id="jar-back">← bottles</a>
           <button type="button" class="jar-share-inline" id="jar-copy-link">copy link</button>
           <button type="button" class="jar-share-inline" id="jar-stir" title="Stir the fallen letters">~ stir</button>
+          <button type="button" class="jar-share-inline" id="jar-sound-toggle" title="Toggle whimsical nautical waltz"></button>
         </div>
         <h1 id="jar-title"></h1>
         <p class="muted" id="jar-desc"></p>
@@ -157,6 +159,7 @@ export function mountJarStage(
   const backLink = root.querySelector('#jar-back') as HTMLAnchorElement;
   const copyLinkBtn = root.querySelector('#jar-copy-link') as HTMLButtonElement;
   const stirBtn = root.querySelector('#jar-stir') as HTMLButtonElement;
+  const jarSoundBtn = root.querySelector('#jar-sound-toggle') as HTMLButtonElement;
   const titleEl = root.querySelector('#jar-title')!;
   const descEl = root.querySelector('#jar-desc')!;
   const countEl = root.querySelector('#jar-letter-count')!;
@@ -178,6 +181,16 @@ export function mountJarStage(
   titleEl.textContent = jar.title;
   if (jar.description) descEl.textContent = jar.description;
   else descEl.classList.add('hidden');
+
+  const syncJarSound = (playing: boolean) => {
+    const muted = nauticalAudio.isMutedByPref();
+    jarSoundBtn.textContent = muted ? '♪ muted' : playing ? '♪ sea waltz' : '♪ music';
+  };
+  syncJarSound(nauticalAudio.getActive());
+  const unsubJarAudio = nauticalAudio.onChange(syncJarSound);
+  jarSoundBtn.addEventListener('click', () => {
+    void nauticalAudio.toggle();
+  });
 
   backLink.addEventListener('click', (e) => {
     e.preventDefault();
@@ -202,19 +215,22 @@ export function mountJarStage(
   });
 
   const glyphCache = new Map<string, HTMLCanvasElement>();
+  void document.fonts?.ready.then(() => {
+    glyphCache.clear();
+  });
   const getGlyphBitmap = (ch: string): HTMLCanvasElement => {
     const existing = glyphCache.get(ch);
     if (existing) return existing;
     const c = document.createElement('canvas');
-    c.width = 76;
-    c.height = 76;
+    c.width = 84;
+    c.height = 84;
     const gctx = c.getContext('2d')!;
-    gctx.font = '400 30px "Newsreader", Georgia, serif';
+    gctx.font = '400 32px "Emilys Candy", "Henny Penny", Georgia, serif';
     gctx.textAlign = 'center';
     gctx.textBaseline = 'middle';
-    gctx.fillStyle = 'rgba(44, 34, 30, 0.9)';
+    gctx.fillStyle = 'rgba(44, 34, 30, 0.92)';
     gctx.scale(2, 2);
-    gctx.fillText(ch, 19, 19);
+    gctx.fillText(ch, 21, 21);
     glyphCache.set(ch, c);
     return c;
   };
@@ -566,6 +582,7 @@ export function mountJarStage(
     revivedDateEl.textContent = formatRevivedDate(sampleMeta.senderName, sampleMeta.createdAt);
     revivedDateEl.classList.remove('hidden');
     spawnStarburst(sparkles, width * 0.5, height * 0.48, 16);
+    nauticalAudio.playLetterChime();
     updateCountAndHint();
   };
 
@@ -590,6 +607,7 @@ export function mountJarStage(
         // ignore storage remove error
       }
       attrWrap.classList.add('hidden');
+      nauticalAudio.playLetterChime();
       shatterMessage(message, bodyText, 'hold-typed');
     } catch (err) {
       opts.onToast((err as Error).message, true);
@@ -777,7 +795,11 @@ export function mountJarStage(
       shatterMessage(nextMsg, undefined, 'hold-read', showNextInitial);
     };
 
-    showNextInitial();
+    // Wait briefly for Emilys Candy font before measuring pre-existing letters
+    const fontsReady = document.fonts?.ready ?? Promise.resolve();
+    void Promise.race([fontsReady, new Promise((r) => window.setTimeout(r, 350))]).then(() => {
+      if (!destroyed) showNextInitial();
+    });
   } else {
     if (savedDraftPending) {
       typingBox.textContent = savedDraftPending;
@@ -889,7 +911,7 @@ export function mountJarStage(
       ctx.save();
       ctx.translate(body.position.x, body.position.y);
       ctx.rotate(body.angle);
-      ctx.drawImage(glyph, -19, -19, 38, 38);
+      ctx.drawImage(glyph, -21, -21, 42, 42);
       ctx.restore();
     }
 
@@ -902,6 +924,7 @@ export function mountJarStage(
   return () => {
     destroyed = true;
     cancelAnimationFrame(rafId);
+    unsubJarAudio();
     if (hydrateTimer !== null) window.clearInterval(hydrateTimer);
     if (pendingHoldTimer !== null) window.clearTimeout(pendingHoldTimer);
     window.removeEventListener('resize', syncSize);

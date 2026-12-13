@@ -15,6 +15,7 @@
   --danger-hover: #822b15;
   --success: #2d6a6c;
   --serif: "Newsreader", "Instrument Serif", Georgia, serif;
+  --wisp: "Emilys Candy", "Henny Penny", "Newsreader", cursive, serif;
   --ui: system-ui, -apple-system, "Helvetica Neue", sans-serif;
 }
 
@@ -72,6 +73,35 @@ textarea {
   text-decoration: underline;
   text-underline-offset: 4px;
   cursor: pointer;
+}
+
+.sound-corner-btn {
+  position: fixed;
+  top: 25px;
+  right: 128px;
+  z-index: 40;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: rgba(251, 248, 238, 0.86);
+  color: var(--navy);
+  font-family: var(--ui);
+  font-size: 12px;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  backdrop-filter: blur(4px);
+  transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+}
+
+.sound-corner-btn:hover {
+  transform: translateY(-1px);
+  background: var(--surface);
+  border-color: var(--navy);
+}
+
+.sound-corner-btn.is-muted {
+  color: var(--muted);
+  opacity: 0.78;
 }
 
 .home-hero {
@@ -255,13 +285,14 @@ textarea {
 
 #typing-box {
   width: 100%;
-  min-height: 38px;
-  font-family: var(--serif);
-  font-size: 30px;
-  line-height: 1.25;
+  min-height: 44px;
+  font-family: var(--wisp);
+  font-size: 32px;
+  line-height: 1.32;
+  letter-spacing: 0.015em;
   text-align: center;
-  color: rgba(0, 0, 0, 0.88);
-  caret-color: rgba(0, 0, 0, 0.7);
+  color: rgba(44, 34, 30, 0.92);
+  caret-color: var(--navy);
   outline: none;
   white-space: pre-wrap;
   word-break: break-word;

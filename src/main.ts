@@ -3,6 +3,7 @@ import { api, type User } from './api';
 import { mountHomeStage } from './homeStage';
 import { mountJarStage } from './jarStage';
 import { openCreateJarModal, openLoginModal, openMyJarsModal } from './modals';
+import { nauticalAudio } from './nauticalAudio';
 
 const appEl = document.getElementById('app')!;
 let currentUser: User | null = null;
@@ -106,6 +107,7 @@ window.addEventListener('popstate', () => {
 });
 
 async function boot(): Promise<void> {
+  nauticalAudio.wireAutoStartOnFirstGesture();
   try {
     const { user } = await api.me();
     currentUser = user;
