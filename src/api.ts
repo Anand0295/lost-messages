@@ -24,7 +24,8 @@ export interface JarMessage {
   createdAt: string;
 }
 
-let forceStaticFallback = false;
+let forceStaticFallback =
+  typeof window !== 'undefined' && window.location.hostname.endsWith('.github.io');
 
 async function request<T>(url: string, fallback: () => T, init?: RequestInit): Promise<T> {
   if (forceStaticFallback) {
