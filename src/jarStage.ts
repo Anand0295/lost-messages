@@ -241,7 +241,7 @@ export function mountJarStage(
     canvas.width = Math.floor(width * dpr);
     canvas.height = Math.floor(height * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    mouse.pixelRatio = 1;
+    mouse.pixelRatio = dpr;
     createWalls();
   };
   window.addEventListener('resize', syncSize);

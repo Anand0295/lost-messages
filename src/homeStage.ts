@@ -220,12 +220,40 @@ export function mountHomeStage(
   const mouse = Matter.Mouse.create(canvas);
   const mouseConstraint = Matter.MouseConstraint.create(engine, {
     mouse,
-    constraint: { stiffness: 0.18, damping: 0.08, render: { visible: false } },
+    constraint: { stiffness: 0.24, damping: 0.12, render: { visible: false } },
   });
   Matter.World.add(engine.world, mouseConstraint);
 
   const metaMap = new Map<number, DriftBottleMeta>();
   const bottleBodies: Matter.Body[] = [];
+  let draggedBody: Matter.Body | null = null;
+
+  Matter.Events.on(mouseConstraint, 'startdrag', (evt) => {
+    const dragEvt = evt as unknown as { body?: Matter.Body };
+    draggedBody = dragEvt.body ?? null;
+    if (draggedBody) {
+      draggedBody.frictionAir = 0.08;
+      canvas.style.cursor = 'grabbing';
+    }
+  });
+
+  Matter.Events.on(mouseConstraint, 'enddrag', (evt) => {
+    const dragEvt = evt as unknown as { body?: Matter.Body };
+    const body = dragEvt.body ?? draggedBody;
+    draggedBody = null;
+    canvas.style.cursor = 'default';
+    if (body) {
+      const meta = metaMap.get(body.id);
+      if (meta) {
+        const baseWaterY = height * (width <= 720 ? 0.73 : 0.71);
+        const surfaceY = waveHeightAt(body.position.x, performance.now() / 1000, baseWaterY);
+        if (body.position.y >= surfaceY - 10) {
+          const span = Math.max(40, height - baseWaterY - 46);
+          meta.targetDepth = Math.max(0.02, Math.min(0.9, (body.position.y - surfaceY - 14) / span));
+        }
+      }
+    }
+  });
 
   const syncSize = () => {
     width = window.innerWidth;
@@ -234,7 +262,7 @@ export function mountHomeStage(
     canvas.width = Math.floor(width * dpr);
     canvas.height = Math.floor(height * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    mouse.pixelRatio = 1;
+    mouse.pixelRatio = dpr;
 
     Matter.World.remove(engine.world, [floor, wallLeft, wallRight]);
     floor = Matter.Bodies.rectangle(width / 2, height + wallThickness / 2, width + 600, wallThickness, {
@@ -260,12 +288,17 @@ export function mountHomeStage(
   });
 
   canvas.addEventListener('pointermove', (e) => {
+    if (draggedBody) {
+      canvas.style.cursor = 'grabbing';
+      return;
+    }
     const bottleHits = Matter.Query.point(bottleBodies, { x: e.clientX, y: e.clientY });
-    const hasPublic = bottleHits.some((b) => metaMap.get(b.id)?.jar !== null);
     const overCreature = creatureHitboxes.some(
       (c) => Math.hypot(e.clientX - c.x, e.clientY - c.y) <= c.r
     );
-    canvas.style.cursor = hasPublic || overCreature ? 'pointer' : 'default';
+    if (bottleHits.length > 0) canvas.style.cursor = 'grab';
+    else if (overCreature) canvas.style.cursor = 'pointer';
+    else canvas.style.cursor = 'default';
   });
 
   canvas.addEventListener('pointerup', (e) => {
@@ -447,8 +480,9 @@ export function mountHomeStage(
 
     const baseWaterY = height * (width <= 720 ? 0.73 : 0.71);
 
-    // Apply gentle Archimedes buoyancy & tide drift to submerged bottles
+    // Apply gentle Archimedes buoyancy & tide drift to submerged bottles (skip currently held bottle)
     for (const body of bottleBodies) {
+      if (body === draggedBody) continue;
       const meta = metaMap.get(body.id);
       if (!meta) continue;
       const surfaceY = waveHeightAt(body.position.x, tSec, baseWaterY);
@@ -634,9 +668,10 @@ export function mountHomeStage(
     }
     creatureHitboxes = nextHitboxes;
 
-    // 4. Pre-composited Bottle + Label sprites (zero per-frame text rasterization)
+    // 4. Pre-composited Bottle + Label sprites (draw carried bottle last with subtle lift shadow)
     if (bottleImgs.length > 0) {
       for (const body of bottleBodies) {
+        if (body === draggedBody) continue;
         const meta = metaMap.get(body.id);
         if (!meta) continue;
         ctx.save();
@@ -644,6 +679,20 @@ export function mountHomeStage(
         ctx.rotate(body.angle);
         ctx.drawImage(meta.sprite, -meta.spriteW / 2, -meta.h / 2, meta.spriteW, meta.spriteH);
         ctx.restore();
+      }
+      if (draggedBody) {
+        const meta = metaMap.get(draggedBody.id);
+        if (meta) {
+          ctx.save();
+          ctx.translate(draggedBody.position.x, draggedBody.position.y);
+          ctx.rotate(draggedBody.angle);
+          ctx.scale(1.07, 1.07);
+          ctx.shadowColor = 'rgba(44, 34, 30, 0.24)';
+          ctx.shadowBlur = 14;
+          ctx.shadowOffsetY = 6;
+          ctx.drawImage(meta.sprite, -meta.spriteW / 2, -meta.h / 2, meta.spriteW, meta.spriteH);
+          ctx.restore();
+        }
       }
     }
 
