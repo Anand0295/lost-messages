@@ -83,6 +83,14 @@ export function mountHomeStage(
       <canvas id="home-canvas" aria-hidden="true"></canvas>
       <button id="myjar-button" class="myjar-corner-link" type="button"></button>
       <div class="home-hero">
+        <svg class="hero-arc-title" viewBox="0 0 320 76" aria-label="lost messages" role="img">
+          <defs>
+            <path id="hero-title-arc" d="M 32 66 Q 160 14 288 66" />
+          </defs>
+          <text class="hero-arc-text">
+            <textPath href="#hero-title-arc" startOffset="50%" text-anchor="middle">lost messages</textPath>
+          </text>
+        </svg>
         <div class="home-logo-wrap" id="home-logo-wrap">
           <img class="home-logo-jar" id="home-logo-jar" src="${HERO_BOTTLE_DATA_URL}" alt="lost messages" />
         </div>

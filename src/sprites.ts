@@ -1,7 +1,4 @@
 const HERO_BOTTLE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 220" width="260" height="220">
-  <defs>
-    <path id="bottle-shoulder-arc" d="M 90 106 Q 130 95 170 106" />
-  </defs>
 
   <!-- Ocean ink waves cradling the bottle (#1B3B5B & #2D6A6C) -->
   <g fill="none" stroke-linecap="round">
@@ -58,11 +55,6 @@ const HERO_BOTTLE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 26
       <text x="98" y="142" transform="rotate(24 98 142)">m</text>
       <text x="154" y="130" transform="rotate(-14 154 130)">e</text>
     </g>
-
-    <!-- Curved label across glass shoulder -->
-    <text font-family="Georgia, serif" font-size="7.2" letter-spacing="0.7" fill="#1b3b5b" opacity="0.9">
-      <textPath href="#bottle-shoulder-arc" startOffset="50%" text-anchor="middle">LOST MESSAGES</textPath>
-    </text>
 
     <!-- Glass highlight strokes -->
     <path d="M 97 110 L 97 162" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" opacity="0.62" />

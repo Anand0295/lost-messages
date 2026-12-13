@@ -77,14 +77,30 @@ textarea {
 .home-hero {
   position: fixed;
   left: 50%;
-  top: 46%;
+  top: 44%;
   transform: translate(-50%, -50%);
   z-index: 35;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 19px;
+  gap: 14px;
   pointer-events: none;
+}
+
+.hero-arc-title {
+  width: 300px;
+  height: 74px;
+  margin-bottom: -24px;
+  overflow: visible;
+  user-select: none;
+}
+
+.hero-arc-text {
+  font-family: 'Caveat', 'Brush Script MT', cursive;
+  font-size: 40px;
+  font-weight: 600;
+  fill: var(--ink);
+  letter-spacing: 0.02em;
 }
 
 .home-logo-wrap {
