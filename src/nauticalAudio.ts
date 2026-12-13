@@ -347,7 +347,13 @@ class NauticalAudioEngine {
   wireAutoStartOnFirstGesture(): void {
     if (this.autoWired || typeof window === 'undefined') return;
     this.autoWired = true;
-    const wake = () => {
+    const wake = (ev: Event) => {
+      if (
+        ev.target instanceof HTMLElement &&
+        ev.target.closest('#sound-toggle, #jar-sound-toggle')
+      ) {
+        return;
+      }
       if (!this.isMutedByPref() && !this.isPlaying) {
         void this.start();
       }
