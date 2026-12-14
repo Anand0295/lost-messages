@@ -215,6 +215,9 @@ export function mountJarStage(
   });
 
   const glyphCache = new Map<string, HTMLCanvasElement>();
+  void document.fonts?.load('32px "Henny Penny"').then(() => {
+    glyphCache.clear();
+  });
   void document.fonts?.ready.then(() => {
     glyphCache.clear();
   });
@@ -222,15 +225,15 @@ export function mountJarStage(
     const existing = glyphCache.get(ch);
     if (existing) return existing;
     const c = document.createElement('canvas');
-    c.width = 84;
-    c.height = 84;
+    c.width = 88;
+    c.height = 88;
     const gctx = c.getContext('2d')!;
-    gctx.font = '400 32px "Emilys Candy", "Henny Penny", Georgia, serif';
+    gctx.font = '400 32px "Henny Penny", "Mystery Quest", "Emilys Candy", cursive';
     gctx.textAlign = 'center';
     gctx.textBaseline = 'middle';
     gctx.fillStyle = 'rgba(44, 34, 30, 0.92)';
     gctx.scale(2, 2);
-    gctx.fillText(ch, 21, 21);
+    gctx.fillText(ch, 22, 22);
     glyphCache.set(ch, c);
     return c;
   };
@@ -795,9 +798,12 @@ export function mountJarStage(
       shatterMessage(nextMsg, undefined, 'hold-read', showNextInitial);
     };
 
-    // Wait briefly for Emilys Candy font before measuring pre-existing letters
-    const fontsReady = document.fonts?.ready ?? Promise.resolve();
-    void Promise.race([fontsReady, new Promise((r) => window.setTimeout(r, 350))]).then(() => {
+    // Wait briefly for Henny Penny font before measuring pre-existing letters
+    const fontsReady = Promise.all([
+      document.fonts?.load('32px "Henny Penny"').catch(() => {}),
+      document.fonts?.ready ?? Promise.resolve(),
+    ]);
+    void Promise.race([fontsReady, new Promise((r) => window.setTimeout(r, 450))]).then(() => {
       if (!destroyed) showNextInitial();
     });
   } else {
@@ -911,7 +917,7 @@ export function mountJarStage(
       ctx.save();
       ctx.translate(body.position.x, body.position.y);
       ctx.rotate(body.angle);
-      ctx.drawImage(glyph, -21, -21, 42, 42);
+      ctx.drawImage(glyph, -22, -22, 44, 44);
       ctx.restore();
     }
 
