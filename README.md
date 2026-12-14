@@ -19,5 +19,15 @@ npm run dev:server   # API on http://localhost:3001
 npm run dev:client   # Vite UI on http://localhost:5181
 ```
 
+## Owner / Admin Login
+
+Use the seeded owner account to manage all pre-seeded bottles (`My Bottles`) locally or in your browser's `localStorage` on GitHub Pages:
+
+- **Email:** `demo@textjar.local`
+- **Password:** `textjar-demo-123`
+- **Owner Quick-Fill URL (GitHub Pages):** `https://anand0295.github.io/lost-messages/?owner=1` (shows the **Use Demo Account** button in your browser only; pass `?owner=0` to hide it again)
+
+> Note: Since this repository is public and GitHub Pages runs statically per-browser in `localStorage`, these credentials only apply to the seeded demo owner record inside each visitor's own browser session or your local dev server.
+
 ## Credits
 Inspired by Mori Liu's [Textjar](https://textjar.app/).
